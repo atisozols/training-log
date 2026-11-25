@@ -86,6 +86,8 @@ export function SessionClient({ workout, phase }: { workout: WorkoutFull; phase:
   };
 
   const finish = async () => {
+    const left = total - doneCount;
+    if (left > 0 && !window.confirm(`${left} exercise${left === 1 ? "" : "s"} not ticked yet. Finish the session anyway?`)) return;
     setFinishing(true);
     try {
       await actions.finishWorkout(workout.id);
