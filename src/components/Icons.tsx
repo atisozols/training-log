@@ -30,6 +30,12 @@ export const ChartIcon = (p: P) => (
     <path d="M7 15l4-4 3 3 5-6" />
   </Svg>
 );
+export const TrendIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M3 17l6-6 4 4 8-8" />
+    <path d="M14 7h7v7" />
+  </Svg>
+);
 export const BookIcon = (p: P) => (
   <Svg {...p}>
     <path d="M4 19V5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2z" />
