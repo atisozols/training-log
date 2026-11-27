@@ -3,13 +3,17 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Loading, useData } from "@/components/DataProvider";
-import { buildProgress, deltaLabel, FIXED_CORE, type ProgressSeries } from "@/lib/progress";
+import { buildProgress, deltaLabel, FIXED_CORE, gymGroups, type ProgressSeries } from "@/lib/progress";
 import { painTone } from "@/lib/game";
 import { ChevronIcon } from "@/components/Icons";
 
-const LINE = "#EDE65B"; // single series per chart: one hue (yellow), text stays in text inks
+const LINE = "#EDE65B"; // single-series charts: one hue (yellow); text stays in text inks
+// Gym lines: fixed colour per gym (entity, not rank). Pair validated on #111111 (CVD ΔE 13.2, normal 21.3).
+const GYM_COLOR: Record<string, string> = { MyFitness: "#5E8EF2", Ozols: "#D2629F", Other: "#A6A6A6" };
 
 function Sparkline({ s }: { s: ProgressSeries }) {
+  const groups = gymGroups(s);
+  if (groups && groups.length > 0) return <GymSparkline s={s} groups={groups} />;
   const W = 120;
   const H = 40;
   const P = 6;
@@ -48,11 +52,65 @@ function Sparkline({ s }: { s: ProgressSeries }) {
   );
 }
 
+/** Two gyms on one chart. Pins differ per gym, so each line is indexed to its own first session (= 100%). */
+function GymSparkline({ s, groups }: { s: ProgressSeries; groups: { gym: string; points: ProgressSeries["points"] }[] }) {
+  const W = 120;
+  const H = 40;
+  const P = 6;
+  const order = s.points.map((p) => p.workoutId); // shared time axis: session order
+  const xOf = (id: string) =>
+    order.length === 1 ? W / 2 : P + (order.indexOf(id) * (W - 2 * P)) / (order.length - 1);
+  const indexed = groups.map((g) => ({
+    gym: g.gym,
+    pts: g.points.map((p) => ({ id: p.workoutId, v: (p.value / g.points[0].value) * 100 })),
+  }));
+  const all = indexed.flatMap((g) => g.pts.map((p) => p.v));
+  const min = Math.min(...all);
+  const max = Math.max(...all);
+  const span = max - min || 1;
+  const yOf = (v: number) => (max === min ? H / 2 : H - P - ((v - min) / span) * (H - 2 * P));
+  return (
+    <svg
+      viewBox={`0 0 ${W} ${H}`}
+      width={W}
+      height={H}
+      role="img"
+      aria-label={`${s.name}: ${groups.map((g) => `${g.gym} ${g.points.map((p) => p.label).join(", ")}`).join("; ")}`}
+      className="shrink-0"
+    >
+      <line x1={0} x2={W} y1={H - 1} y2={H - 1} stroke="#2e2e2e" strokeWidth={1} />
+      {indexed.map((g) => {
+        const c = GYM_COLOR[g.gym] ?? GYM_COLOR.Other;
+        const pts = g.pts.map((p) => [xOf(p.id), yOf(p.v)] as const);
+        const last = pts[pts.length - 1];
+        return (
+          <g key={g.gym}>
+            {pts.length > 1 && (
+              <polyline
+                points={pts.map(([x, y]) => `${x},${y}`).join(" ")}
+                fill="none"
+                stroke={c}
+                strokeWidth={2}
+                strokeLinejoin="round"
+                strokeLinecap="round"
+              />
+            )}
+            <circle cx={last[0]} cy={last[1]} r={4} fill={c} stroke="#111111" strokeWidth={2} />
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
 function Row({ s }: { s: ProgressSeries }) {
   const [open, setOpen] = useState(false);
   const last = s.points[s.points.length - 1];
   const delta = deltaLabel(s);
-  const up = s.points.length > 1 && last.value > s.points[0].value;
+  const groups = gymGroups(s);
+  const up = groups
+    ? groups.some((g) => g.points.length > 1 && g.points[g.points.length - 1].value > g.points[0].value)
+    : s.points.length > 1 && last.value > s.points[0].value;
   return (
     <div className="rounded-2xl border border-line bg-card">
       <button
@@ -64,9 +122,20 @@ function Row({ s }: { s: ProgressSeries }) {
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-[15px] font-medium">
             {s.name}
-            {s.gym && <span className="text-muted"> · {s.gym}</span>}
           </span>
-          <span className="font-display text-lg font-semibold">{last.label}</span>
+          {groups ? (
+            <span className="flex flex-col gap-0.5">
+              {groups.map((g) => (
+                <span key={g.gym} className="flex items-center gap-1.5 text-sm">
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: GYM_COLOR[g.gym] ?? GYM_COLOR.Other }} />
+                  <span className="text-muted">{g.gym}</span>
+                  <span className="font-semibold">{g.points[g.points.length - 1].label}</span>
+                </span>
+              ))}
+            </span>
+          ) : (
+            <span className="font-display text-lg font-semibold">{last.label}</span>
+          )}
           <span className={`text-xs ${up ? "text-green" : "text-muted"}`}>{delta}</span>
         </div>
         <Sparkline s={s} />
@@ -80,6 +149,7 @@ function Row({ s }: { s: ProgressSeries }) {
               <tr className="text-left text-[11px] uppercase tracking-wide text-muted">
                 <th className="px-4 py-2 font-medium">Date</th>
                 <th className="py-2 font-medium">Top set</th>
+                {groups && <th className="py-2 font-medium">Gym</th>}
                 <th className="px-4 py-2 text-right font-medium">Pain</th>
               </tr>
             </thead>
@@ -92,6 +162,7 @@ function Row({ s }: { s: ProgressSeries }) {
                     </Link>
                   </td>
                   <td className="py-2">{p.label}</td>
+                  {groups && <td className="py-2 text-muted">{p.gym}</td>}
                   <td className="px-4 py-2 text-right">
                     <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${painTone(p.pain)}`}>
                       {p.pain ?? "–"}
@@ -149,7 +220,8 @@ export default function ProgressPage() {
       )}
 
       <p className="text-xs text-muted">
-        Cable pins differ between gyms, so those show one row per gym.
+        Machines with pins show one line per gym. Pins aren't comparable between gyms, so each line starts at
+        its own first session and shows the change from there.
       </p>
 
       <Link

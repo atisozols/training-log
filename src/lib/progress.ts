@@ -6,6 +6,7 @@ export type ProgressPoint = {
   value: number;
   label: string;
   pain: number | null;
+  gym?: string | null;
 };
 
 export type ProgressSeries = {
@@ -38,7 +39,7 @@ export function buildProgress(done: WorkoutFull[]): ProgressSeries[] {
       const lt = it.exercise.load_type ?? "weight";
       const timeBased = !it.reps && !!it.duration_s;
       const pain = logs.reduce<number | null>((m, s) => (s.pain == null ? m : Math.max(m ?? 0, s.pain)), null);
-      const key = lt === "stack" ? `${it.exercise.name}|${w.gym ?? "?"}` : it.exercise.name;
+      const key = it.exercise.name;
       let point: Omit<ProgressPoint, "workoutId" | "date" | "pain"> | null = null;
       let unit = "";
       let bw: { added: number; reps: number } | null = null;
@@ -79,7 +80,7 @@ export function buildProgress(done: WorkoutFull[]): ProgressSeries[] {
         map.set(key, {
           key,
           name: it.exercise.name,
-          gym: lt === "stack" ? w.gym ?? null : null,
+          gym: null,
           block: it.block,
           unit,
           points: [],
@@ -87,7 +88,7 @@ export function buildProgress(done: WorkoutFull[]): ProgressSeries[] {
         });
       }
       const s = map.get(key)!;
-      s.points.push({ ...point!, workoutId: w.id, date: w.completed_at ?? "", pain });
+      s.points.push({ ...point!, workoutId: w.id, date: w.completed_at ?? "", pain, gym: lt === "stack" ? (w.gym ?? "Other") : null });
       if (bw) s._bw.push(bw);
     }
   }
@@ -109,7 +110,25 @@ export function buildProgress(done: WorkoutFull[]): ProgressSeries[] {
     .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 }
 
+/** Pin lifts: points split per gym (pins aren't comparable between gyms). */
+export function gymGroups(s: ProgressSeries) {
+  if (s.unit !== "pin") return null;
+  const by = new Map<string, ProgressPoint[]>();
+  for (const p of s.points) by.set(p.gym ?? "Other", [...(by.get(p.gym ?? "Other") ?? []), p]);
+  return [...by.entries()].map(([gym, points]) => ({ gym, points }));
+}
+
 export function deltaLabel(s: ProgressSeries) {
+  const groups = gymGroups(s);
+  if (groups) {
+    const parts = groups
+      .filter((g) => g.points.length > 1)
+      .map((g) => {
+        const d = g.points[g.points.length - 1].value - g.points[0].value;
+        return `${g.gym} ${d > 0 ? "+" : ""}${d}`;
+      });
+    return parts.length ? `${parts.join(" · ")} pins` : "First session per gym";
+  }
   const first = s.points[0];
   const last = s.points[s.points.length - 1];
   if (!first || !last || s.points.length < 2) return "First session";
