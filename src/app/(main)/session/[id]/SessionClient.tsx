@@ -182,6 +182,7 @@ export function SessionClient({ workout, phase }: { workout: WorkoutFull; phase:
                 readOnly={readOnly}
                 reflection={workout.reflection}
                 workoutId={workout.id}
+                gym={workout.gym ?? null}
                 onToggle={() => setDone(it, !it.completed_at)}
                 onAutoDone={() => !it.completed_at && setDone(it, true)}
                 onOpen={() => setOpen((o) => (o === it.id ? null : it.id))}
@@ -254,12 +255,14 @@ function ExerciseCard({
   readOnly,
   reflection,
   workoutId,
+  gym,
   onToggle,
   onAutoDone,
   onOpen,
   onSetSaved,
 }: {
   it: WorkoutExercise;
+  gym: string | null;
   open: boolean;
   readOnly: boolean;
   reflection: Reflection | null;
@@ -269,7 +272,7 @@ function ExerciseCard({
   onOpen: () => void;
   onSetSaved: () => void;
 }) {
-  const { actions } = useData();
+  const { actions, done: history } = useData();
   const done = !!it.completed_at;
   const isRehab = it.block === "rehab";
   const timeBased = !it.reps && !!it.duration_s;
@@ -280,6 +283,18 @@ function ExerciseCard({
   const logs = Object.fromEntries(it.set_logs.map((s) => [s.set_number, s]));
   const loggedTimed = it.set_logs.filter((s) => s.duration_s != null).length;
   const restForTimer = it.rest_s ?? (sets > 1 ? 30 : 0);
+  const base = useMemo(() => planned(it, gym, history, workoutId), [it, gym, history, workoutId]);
+  // what one tap logs for set n: the set before it in this session, else the plan, else last time
+  const suggestFor = (n: number): SetValues => {
+    const prev = [...it.set_logs].filter((s) => s.set_number < n).sort((a, b) => b.set_number - a.set_number)[0];
+    return {
+      weightKg: prev?.weight_kg != null ? String(prev.weight_kg) : base.weightKg,
+      band: prev?.band ?? base.band,
+      reps: prev?.reps != null ? String(prev.reps) : base.reps,
+      durationS: base.durationS,
+      pain: prev?.pain != null ? String(prev.pain) : "0",
+    };
+  };
   // keep content mounted after first open so it can animate closed (and a running timer survives collapsing)
   const [mounted, setMounted] = useState(open);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -354,7 +369,7 @@ function ExerciseCard({
 
           <div
             className={`grid gap-2 text-[11px] uppercase tracking-wide text-muted ${
-              timeBased ? "grid-cols-[36px_1fr_1fr]" : "grid-cols-[36px_1fr_1fr_1fr]"
+              timeBased ? "grid-cols-[44px_1fr_1fr]" : "grid-cols-[44px_1fr_1fr_1fr]"
             }`}
           >
             <div>Set</div>
@@ -370,6 +385,9 @@ function ExerciseCard({
             )}
             <div>Pain</div>
           </div>
+          {!readOnly && (
+            <p className="text-[12px] text-muted">Tap the set number to log the grey values. Type over any that changed.</p>
+          )}
           {Array.from({ length: setCount }, (_, i) => i + 1).map((n) => (
             <SetRow
               key={`${n}-${logs[n]?.duration_s ?? ""}`}
@@ -378,7 +396,7 @@ function ExerciseCard({
               loadType={loadType}
               readOnly={readOnly}
               initial={logs[n]}
-              placeholder={{ reps: it.reps ?? "", sec: it.duration_s ? String(it.duration_s) : "" }}
+              suggest={suggestFor(n)}
               onSave={async (v) => {
                 await actions.saveSet(workoutId, it.id, n, v);
                 if (v.reps || (!timeBased && v.durationS)) onSetSaved();
@@ -396,6 +414,42 @@ function ExerciseCard({
   );
 }
 
+type SetValues = { weightKg: string; reps: string; durationS: string; pain: string; band: string };
+
+const num = (s?: string | null) => s?.match(/\d+(?:[.,]\d+)?/)?.[0].replace(",", ".") ?? "";
+
+/** The planned values for one set: parsed from the plan text, falling back to the last time this exercise was logged. */
+function planned(it: WorkoutExercise, gym: string | null, history: WorkoutFull[], workoutId: string): SetValues {
+  const lt = it.exercise.load_type ?? "weight";
+  const text = it.intensity ?? "";
+  let weightKg = "";
+  let band = "";
+  if (lt === "stack") {
+    const mentionsGym = GYMS.some((g) => text.includes(g));
+    const own = gym ? new RegExp(`${gym}[^·]*?pin\\s*(\\d+)`, "i").exec(text) : null;
+    band = own?.[1] ?? (mentionsGym ? "" : (/pin\s*(\d+)/i.exec(text)?.[1] ?? ""));
+  } else if (lt === "band") {
+    band = /band\s+([A-Z]{1,3})\b/.exec(text)?.[1] ?? "";
+  } else {
+    weightKg = /\+?(\d+(?:[.,]\d+)?)\s*kg/i.exec(text)?.[1].replace(",", ".") ?? "";
+  }
+  let reps = num(it.reps);
+
+  if ((lt === "stack" || lt === "band" ? !band : !weightKg) || !reps) {
+    const last = history
+      .filter((w) => w.id !== workoutId && (lt !== "stack" || w.gym === gym))
+      .flatMap((w) => w.items.filter((x) => x.exercise.name === it.exercise.name && x.set_logs.length).map((x) => ({ w, x })))
+      .sort((a, b) => (b.w.completed_at ?? "").localeCompare(a.w.completed_at ?? ""))[0];
+    const s = last?.x.set_logs.reduce((a, b) => (b.set_number > a.set_number ? b : a));
+    if (s) {
+      if (lt === "stack" || lt === "band") band ||= s.band ?? "";
+      else if (lt === "weight") weightKg ||= s.weight_kg != null ? String(s.weight_kg) : "";
+      reps ||= s.reps != null ? String(s.reps) : "";
+    }
+  }
+  return { weightKg, band, reps, durationS: it.duration_s ? String(it.duration_s) : "", pain: "0" };
+}
+
 const inputCls =
   "w-full min-h-11 rounded-[10px] border border-line bg-card2 px-2.5 text-base text-white outline-none placeholder:text-[#808080] focus:border-white disabled:opacity-70";
 
@@ -405,7 +459,7 @@ function SetRow({
   loadType,
   readOnly,
   initial,
-  placeholder,
+  suggest,
   onSave,
 }: {
   n: number;
@@ -419,8 +473,8 @@ function SetRow({
     pain: number | null;
     band?: string | null;
   };
-  placeholder: { reps: string; sec: string };
-  onSave: (v: { weightKg: string; reps: string; durationS: string; pain: string; band: string }) => Promise<void>;
+  suggest: SetValues;
+  onSave: (v: SetValues) => Promise<void>;
 }) {
   const [v, setV] = useState({
     weightKg: initial?.weight_kg?.toString() ?? "",
@@ -432,19 +486,39 @@ function SetRow({
   const [saved, setSaved] = useState(JSON.stringify(v));
   const [error, setError] = useState(false);
 
-  const commit = async () => {
-    const s = JSON.stringify(v);
+  // fields that belong to this row type
+  const keys: (keyof SetValues)[] = timeBased
+    ? ["durationS", "pain"]
+    : [loadType === "band" || loadType === "stack" ? "band" : "weightKg", "reps", "pain"];
+  const logged = keys.some((k) => k !== "pain" && saved && JSON.parse(saved)[k] !== "");
+  // once anything is typed, the untouched fields take the suggested values
+  const fill = (cur: SetValues): SetValues => {
+    if (!keys.some((k) => cur[k] !== "")) return cur;
+    const out = { ...cur };
+    for (const k of keys) if (out[k] === "") out[k] = suggest[k];
+    return out;
+  };
+
+  const save = async (next: SetValues) => {
+    const s = JSON.stringify(next);
     if (s === saved) return;
+    setV(next);
     try {
-      await onSave(v);
+      await onSave(next);
       setSaved(s);
       setError(false);
     } catch {
       setError(true);
     }
   };
+  const commit = () => save(fill(v));
+  const quickLog = () => {
+    const next = { ...v };
+    for (const k of keys) if (next[k] === "") next[k] = suggest[k];
+    return save(next);
+  };
 
-  const field = (key: keyof typeof v, label: string, ph: string, mode: "decimal" | "numeric" | "text") => (
+  const field = (key: keyof SetValues, label: string, ph: string, mode: "decimal" | "numeric" | "text") => (
     <label className="flex">
       <span className="sr-only">
         {label} set {n}
@@ -465,23 +539,37 @@ function SetRow({
   );
 
   return (
-    <div className={`grid items-center gap-2 ${timeBased ? "grid-cols-[36px_1fr_1fr]" : "grid-cols-[36px_1fr_1fr_1fr]"}`}>
-      <div className={`text-sm ${error ? "text-pink" : "text-muted"}`}>{error ? "!" : n}</div>
+    <div className={`grid items-center gap-2 ${timeBased ? "grid-cols-[44px_1fr_1fr]" : "grid-cols-[44px_1fr_1fr_1fr]"}`}>
+      <button
+        type="button"
+        disabled={readOnly}
+        onClick={logged ? undefined : quickLog}
+        aria-label={logged ? `Set ${n} logged` : `Log set ${n} with the suggested values`}
+        className={`press flex h-11 w-11 items-center justify-center rounded-[10px] text-sm font-semibold ${
+          error
+            ? "border border-pink text-pink"
+            : logged
+              ? "bg-green text-ink"
+              : "border border-[#3a3a3a] text-white"
+        }`}
+      >
+        {error ? "!" : logged ? <CheckIcon size={18} /> : n}
+      </button>
       {timeBased ? (
-        field("durationS", "Seconds", placeholder.sec || "sec", "numeric")
+        field("durationS", "Seconds", suggest.durationS || "sec", "numeric")
       ) : (
         <>
           {loadType === "band"
-            ? field("band", "Band", "band", "text")
+            ? field("band", "Band", suggest.band || "band", "text")
             : loadType === "stack"
-              ? field("band", "Pin number", "e.g. 20", "text")
+              ? field("band", "Pin number", suggest.band || "pin", "text")
             : loadType === "bodyweight"
-              ? field("weightKg", "Added kilograms", "BW", "decimal")
-              : field("weightKg", "Kilograms", "kg", "decimal")}
-          {field("reps", "Reps", placeholder.reps.replace(/\/.*/, "") || "reps", "numeric")}
+              ? field("weightKg", "Added kilograms", suggest.weightKg || "BW", "decimal")
+              : field("weightKg", "Kilograms", suggest.weightKg || "kg", "decimal")}
+          {field("reps", "Reps", suggest.reps || "reps", "numeric")}
         </>
       )}
-      {field("pain", "Pain", "0–10", "numeric")}
+      {field("pain", "Pain", suggest.pain || "0", "numeric")}
     </div>
   );
 }
