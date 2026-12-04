@@ -320,7 +320,18 @@ function ExerciseCard({
       <div className="flex items-center gap-3 px-3 py-2.5">
         <button
           type="button"
-          onClick={onToggle}
+          onClick={() => {
+            // ticking an exercise with nothing logged logs every set as planned
+            if (!done && !readOnly && it.set_logs.length === 0) {
+              for (let n = 1; n <= sets; n++) {
+                const v = suggestFor(n);
+                actions
+                  .saveSet(workoutId, it.id, n, timeBased ? { durationS: v.durationS, pain: v.pain } : v)
+                  .catch(() => {});
+              }
+            }
+            onToggle();
+          }}
           disabled={readOnly}
           aria-label={`Mark ${it.exercise.name} ${done ? "not done" : "done"}`}
           aria-pressed={done}
