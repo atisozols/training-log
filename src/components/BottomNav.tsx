@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChartIcon, HomeIcon, TrendIcon, UserIcon } from "./Icons";
+import { BodyIcon, ChartIcon, HomeIcon, TrendIcon, UserIcon } from "./Icons";
 
 const items = [
   { href: "/", label: "Today", Icon: HomeIcon },
+  { href: "/body", label: "Body", Icon: BodyIcon },
   { href: "/history", label: "Big picture", Icon: ChartIcon },
   { href: "/progress", label: "Progress", Icon: TrendIcon },
   { href: "/me", label: "Me", Icon: UserIcon },
@@ -15,7 +16,7 @@ export function BottomNav() {
   const path = usePathname();
   return (
     <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-ink/95 backdrop-blur pb-safe">
-      <div className="mx-auto flex max-w-md items-center justify-between px-5 pt-3">
+      <div className="mx-auto flex max-w-md items-center justify-between px-4 pt-3">
         {items.map(({ href, label, Icon }) => {
           const active =
             href === "/" ? path === "/" : path.startsWith(href) || (href === "/progress" && path.startsWith("/library"));

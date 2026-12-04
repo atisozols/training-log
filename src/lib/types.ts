@@ -91,3 +91,21 @@ export type Workout = {
   gym?: string | null;
 };
 export const GYMS = ["MyFitness", "Ozols"] as const;
+
+export type Fast = {
+  id: string;
+  started_at: string;
+  ended_at: string | null;
+  goal_hours: number;
+  feeling: number | null;
+  note: string | null;
+};
+export type BodyDay = { day: string; weight_kg: number | null; protein_hit: boolean | null };
+export type BodySettings = {
+  start_weight_kg: number | null;
+  target_weight_kg: number | null;
+  target_loss_kg: number;
+  target_date: string;
+  fast_goal_hours: number;
+  protein_g_per_kg: number;
+};

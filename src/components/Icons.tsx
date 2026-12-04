@@ -128,3 +128,10 @@ export function StarIcon({ filled, ...p }: P & { filled?: boolean }) {
     </svg>
   );
 }
+export const BodyIcon = (p: P) => (
+  <Svg {...p}>
+    <rect x="3" y="4" width="18" height="16" rx="4" />
+    <path d="M8 10a4 4 0 0 1 8 0" />
+    <path d="M12 10l1.6-2.2" />
+  </Svg>
+);

@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Loading, useData } from "@/components/DataProvider";
+import { fastHours, fmtDuration } from "@/lib/body";
 import { computeXp, daysBetween, weekStreak } from "@/lib/game";
 import { AlertIcon, FlameIcon, MoonIcon, PlayIcon } from "@/components/Icons";
 
@@ -140,13 +141,7 @@ export default function TodayPage() {
       )}
 
       <div className="grid grid-cols-2 gap-2.5">
-        <section className="flex flex-col gap-1.5 rounded-[22px] bg-blue p-4 text-ink">
-          <div className="text-[13px] font-semibold">Squeeze test</div>
-          <div className="font-display text-2xl font-bold">
-            {latestSqueeze ? `${latestSqueeze.squeeze_effort} / ${latestSqueeze.squeeze_pain ?? "–"}` : "—"}
-          </div>
-          <div className="text-xs">{latestSqueeze ? "effort / pain · latest" : "Baseline set after session 1"}</div>
-        </section>
+        <FastTile />
         <section className="flex flex-col gap-1.5 rounded-[22px] bg-green p-4 text-ink">
           <div className="text-[13px] font-semibold">Level {level}</div>
           <div className="font-display text-2xl font-bold">{xp} XP</div>
@@ -196,5 +191,33 @@ function MorningCheckIn({ title, onPick }: { title: string; onPick: (v: number) 
         ))}
       </div>
     </section>
+  );
+}
+
+function FastTile() {
+  const { fasts } = useData();
+  const [now, setNow] = useState(() => Date.now());
+  const open = fasts.find((f) => !f.ended_at) ?? null;
+  const last = fasts.find((f) => f.ended_at) ?? null;
+  useEffect(() => {
+    if (!open) return;
+    const t = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(t);
+  }, [open]);
+  const h = open ? fastHours(open, now) : 0;
+  return (
+    <Link href="/body" className="press flex flex-col gap-1.5 rounded-[22px] bg-blue p-4 text-ink">
+      <div className="text-[13px] font-semibold">{open ? "Fasting" : "Fast"}</div>
+      <div className="font-display text-2xl font-bold tabular-nums">
+        {open ? fmtDuration(h) : last ? fmtDuration(fastHours(last)) : "Start"}
+      </div>
+      {open ? (
+        <div className="h-1.5 overflow-hidden rounded bg-black/20">
+          <div className="h-1.5 bg-ink" style={{ width: `${Math.min(100, (h / open.goal_hours) * 100)}%` }} />
+        </div>
+      ) : (
+        <div className="text-xs">{last ? "last fast" : "16:8 · tap to begin"}</div>
+      )}
+    </Link>
   );
 }

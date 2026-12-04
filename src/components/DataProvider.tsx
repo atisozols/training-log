@@ -2,7 +2,18 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { getSupabase } from "@/lib/supabase/client";
-import type { Exercise, Phase, Program, Reflection, SetLog, Workout, WorkoutExercise } from "@/lib/types";
+import type {
+  BodyDay,
+  BodySettings,
+  Exercise,
+  Fast,
+  Phase,
+  Program,
+  Reflection,
+  SetLog,
+  Workout,
+  WorkoutExercise,
+} from "@/lib/types";
 
 export type WorkoutFull = Workout & { items: WorkoutExercise[]; reflection: Reflection | null };
 
@@ -13,9 +24,22 @@ type Store = {
   phases: Phase[];
   workouts: WorkoutFull[];
   exercises: Exercise[];
+  fasts: Fast[];
+  bodyDays: BodyDay[];
+  bodySettings: BodySettings | null;
 };
 
-const EMPTY: Store = { email: null, owner: true, programs: [], phases: [], workouts: [], exercises: [] };
+const EMPTY: Store = {
+  email: null,
+  owner: true,
+  programs: [],
+  phases: [],
+  workouts: [],
+  exercises: [],
+  fasts: [],
+  bodyDays: [],
+  bodySettings: null,
+};
 const CACHE_KEY = "training-log:store:v1";
 
 type Ctx = Store & {
@@ -47,6 +71,13 @@ type Ctx = Store & {
     ) => Promise<void>;
     saveMorning: (workoutId: string, pain: number) => void;
     toggleFavorite: (workoutId: string) => void;
+    startFast: (goalHours: number, startedAt?: string) => void;
+    endFast: (id: string, endedAt?: string) => void;
+    updateFast: (id: string, patch: Partial<Omit<Fast, "id">>) => void;
+    deleteFast: (id: string) => void;
+    saveWeight: (day: string, kg: number | null) => void;
+    setProtein: (day: string, hit: boolean | null) => void;
+    saveBodySettings: (patch: Partial<BodySettings>) => void;
     signOut: () => Promise<void>;
   };
 };
@@ -63,6 +94,9 @@ const num = (v: unknown) => {
   if (v === null || v === undefined || v === "") return null;
   const n = Number(String(v).replace(",", "."));
   return Number.isFinite(n) ? n : null;
+};
+const logErr = (r: { error: unknown }) => {
+  if (r.error) console.error(r.error);
 };
 const clamp010 = (v: number | null) => (v === null ? null : Math.max(0, Math.min(10, Math.round(v))));
 
@@ -90,7 +124,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     try {
       const raw = localStorage.getItem(CACHE_KEY);
       if (raw) {
-        setStore(JSON.parse(raw));
+        setStore({ ...EMPTY, ...JSON.parse(raw) });
         setReady(true);
       }
     } catch {}
@@ -107,7 +141,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     if (loading.current) return;
     loading.current = true;
     try {
-      const [{ data: sess }, owner, programs, phases, workouts, exercises] = await Promise.all([
+      const [{ data: sess }, owner, programs, phases, workouts, exercises, fasts, bodyDays, bodySettings] = await Promise.all([
         supabase.auth.getSession(),
         supabase.rpc("is_owner"),
         supabase.from("programs").select("*").order("start_date"),
@@ -117,6 +151,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
           .select("*, reflections(*), workout_exercises(*, exercise:exercises(*), set_logs(*))")
           .order("session_number"),
         supabase.from("exercises").select("*").order("name"),
+        supabase.from("fasts").select("*").order("started_at", { ascending: false }).limit(400),
+        supabase.from("body_days").select("day, weight_kg, protein_hit").order("day"),
+        supabase.from("body_settings").select("*").eq("id", 1).maybeSingle(),
       ]);
       if (workouts.error) throw workouts.error;
       setStore({
@@ -126,6 +163,16 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         phases: (phases.data ?? []) as Phase[],
         workouts: normalize(workouts.data ?? []),
         exercises: (exercises.data ?? []) as Exercise[],
+        fasts: ((fasts.data ?? []) as Fast[]).map((f) => ({ ...f, goal_hours: Number(f.goal_hours) })),
+        bodyDays: ((bodyDays.data ?? []) as BodyDay[]).map((d) => ({
+          ...d,
+          weight_kg: d.weight_kg == null ? null : Number(d.weight_kg),
+        })),
+        bodySettings: bodySettings.data
+          ? (Object.fromEntries(
+              Object.entries(bodySettings.data).map(([k, v]) => [k, k.endsWith("_date") || v == null ? v : Number(v)]),
+            ) as unknown as BodySettings)
+          : null,
       });
       setReady(true);
     } catch (e) {
@@ -269,6 +316,74 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         const next = !storeRef.current.workouts.find((w) => w.id === workoutId)?.is_favorite;
         patchWorkout(workoutId, (w) => ({ ...w, is_favorite: next }));
         supabase.from("workouts").update({ is_favorite: next }).eq("id", workoutId).then();
+      },
+      startFast(goalHours, startedAt) {
+        if (storeRef.current.fasts.some((f) => !f.ended_at)) return;
+        const row: Fast = {
+          id: crypto.randomUUID(),
+          started_at: startedAt ?? new Date().toISOString(),
+          ended_at: null,
+          goal_hours: goalHours,
+          feeling: null,
+          note: null,
+        };
+        setStore((s) => ({ ...s, fasts: [row, ...s.fasts] }));
+        supabase.from("fasts").insert(row).then(logErr);
+      },
+      endFast(id, endedAt) {
+        const at = endedAt ?? new Date().toISOString();
+        setStore((s) => ({ ...s, fasts: s.fasts.map((f) => (f.id === id ? { ...f, ended_at: at } : f)) }));
+        supabase.from("fasts").update({ ended_at: at }).eq("id", id).then(logErr);
+      },
+      updateFast(id, patch) {
+        setStore((s) => ({
+          ...s,
+          fasts: s.fasts
+            .map((f) => (f.id === id ? { ...f, ...patch } : f))
+            .sort((a, b) => b.started_at.localeCompare(a.started_at)),
+        }));
+        supabase.from("fasts").update(patch).eq("id", id).then(logErr);
+      },
+      deleteFast(id) {
+        setStore((s) => ({ ...s, fasts: s.fasts.filter((f) => f.id !== id) }));
+        supabase.from("fasts").delete().eq("id", id).then();
+      },
+      saveWeight(day, kg) {
+        const cur = storeRef.current.bodyDays.find((d) => d.day === day);
+        const row = { day, weight_kg: kg, protein_hit: cur?.protein_hit ?? null };
+        setStore((s) => ({
+          ...s,
+          bodyDays: [...s.bodyDays.filter((d) => d.day !== day), row].sort((a, b) => a.day.localeCompare(b.day)),
+        }));
+        // first weigh-in becomes the starting point
+        if (kg != null && !storeRef.current.bodySettings?.start_weight_kg) {
+          setStore((s) => ({ ...s, bodySettings: s.bodySettings && { ...s.bodySettings, start_weight_kg: kg } }));
+          supabase.from("body_settings").update({ start_weight_kg: kg }).eq("id", 1).then();
+        }
+        supabase
+          .from("body_days")
+          .upsert({ ...row, updated_at: new Date().toISOString() }, { onConflict: "day" })
+          .then(logErr);
+      },
+      setProtein(day, hit) {
+        const cur = storeRef.current.bodyDays.find((d) => d.day === day);
+        const row = { day, weight_kg: cur?.weight_kg ?? null, protein_hit: hit };
+        setStore((s) => ({
+          ...s,
+          bodyDays: [...s.bodyDays.filter((d) => d.day !== day), row].sort((a, b) => a.day.localeCompare(b.day)),
+        }));
+        supabase
+          .from("body_days")
+          .upsert({ ...row, updated_at: new Date().toISOString() }, { onConflict: "day" })
+          .then(logErr);
+      },
+      saveBodySettings(patch) {
+        setStore((s) => ({ ...s, bodySettings: s.bodySettings && { ...s.bodySettings, ...patch } }));
+        supabase
+          .from("body_settings")
+          .update({ ...patch, updated_at: new Date().toISOString() })
+          .eq("id", 1)
+          .then(logErr);
       },
       async signOut() {
         try {
