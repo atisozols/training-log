@@ -15,12 +15,14 @@ export function ReflectForm({
   reflection,
   minutes,
   exerciseNames,
+  hasTest = false,
   prompt,
 }: {
   workout: Workout;
   reflection: Reflection | null;
   minutes: number | null;
   exerciseNames: string[];
+  hasTest?: boolean;
   prompt: string;
 }) {
   const [pain, setPain] = useState<number>(reflection?.pain_during ?? 0);
@@ -127,6 +129,7 @@ export function ReflectForm({
           <p className="text-xs text-muted">0–3 fine · 4–5 hold progression · 6+ step back</p>
         </section>
 
+        {pain > 0 && (
         <section className="rise flex flex-col gap-2.5 rounded-[22px] border border-line bg-card p-4" style={{ ["--i" as string]: 3 }}>
           <h2 className="text-[15px] font-semibold">Where did you feel it?</h2>
           <div className="flex flex-wrap gap-1.5">
@@ -148,8 +151,10 @@ export function ReflectForm({
             })}
           </div>
         </section>
+        )}
 
-        <div className="rise grid grid-cols-2 gap-2.5" style={{ ["--i" as string]: 4 }}>
+        <div className={`rise grid gap-2.5 ${hasTest ? "grid-cols-2" : ""}`} style={{ ["--i" as string]: 4 }}>
+          {hasTest && (
           <section className="flex flex-col gap-1 rounded-[22px] bg-blue p-4 text-ink">
             <div className="text-[13px] font-semibold">Squeeze test</div>
             <div className="font-display text-2xl font-bold">
@@ -159,6 +164,7 @@ export function ReflectForm({
             </div>
             <div className="text-xs">effort / pain</div>
           </section>
+          )}
           <section className="flex flex-col gap-2 rounded-[22px] border border-line bg-card p-4">
             <div className="text-xs text-muted">Energy</div>
             <div className="flex gap-1">
@@ -166,7 +172,8 @@ export function ReflectForm({
                 <button
                   key={v}
                   type="button"
-                  aria-label={`Energy ${v}`}
+                  aria-label={`Energy ${v} of 5`}
+                  aria-pressed={v === energy}
                   onClick={() => setEnergy(v)}
                   className={`min-h-10 flex-1 rounded-[10px] ${v <= energy ? "bg-blue" : "bg-line"}`}
                 />

@@ -211,13 +211,16 @@ export default function HistoryPage() {
         {list.map((w) => {
           const d = w.completed_at ? new Date(w.completed_at) : null;
           const r = w.reflection;
+          const [head, ...rest] = w.title.split("—");
+          const name = rest.length ? rest.join("—").trim() : w.title;
           const meta = [
+            rest.length ? head.trim().replace("Session ", "#") : null,
             r?.squeeze_effort != null ? `Squeeze ${r.squeeze_effort}/${r.squeeze_pain ?? "–"}` : null,
             w.started_at && w.completed_at
               ? `${Math.round((new Date(w.completed_at).getTime() - new Date(w.started_at).getTime()) / 60000)} min`
               : null,
             w.gym ?? null,
-            w.rating ? "★".repeat(w.rating) : null,
+            w.rating ? `${w.rating}★` : null,
           ]
             .filter(Boolean)
             .join(" · ");
@@ -229,8 +232,8 @@ export default function HistoryPage() {
                   <span className="text-[11px] uppercase text-muted">{d?.toLocaleDateString("en-GB", { month: "short" }) ?? ""}</span>
                 </div>
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="truncate text-[15px] font-medium">{w.title}</span>
-                  <span className="truncate text-xs text-muted">{meta || "No reflection yet"}</span>
+                  <span className="line-clamp-2 text-[15px] font-medium leading-snug">{name}</span>
+                  <span className="text-xs text-muted">{meta || "No reflection yet"}</span>
                 </div>
               </Link>
               <span className={`rounded-full px-2 py-1 text-xs font-semibold ${painTone(r?.pain_during)}`}>

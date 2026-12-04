@@ -38,6 +38,7 @@ export default function ReflectPage() {
       reflection={workout.reflection}
       minutes={minutes}
       exerciseNames={workout.items.map((i) => i.exercise.name)}
+      hasTest={workout.items.some((i) => i.with_test)}
       prompt={workout.reflection?.journal_prompt ?? promptFor(workout.session_number)}
     />
   );

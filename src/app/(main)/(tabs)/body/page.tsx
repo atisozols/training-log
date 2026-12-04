@@ -16,6 +16,7 @@ import {
   type Goal,
 } from "@/lib/body";
 import type { BodySettings, Fast } from "@/lib/types";
+import { CheckIcon } from "@/components/Icons";
 
 const YELLOW = "#EDE65B";
 const GREEN = "#6BD66B";
@@ -33,7 +34,7 @@ export default function BodyPage() {
     <div className="flex flex-col gap-3.5">
       <header className="flex flex-col gap-1 pt-4">
         <div className="text-[13px] uppercase tracking-wider text-muted">
-          {goal.target != null ? `Goal ${goal.target.toFixed(1)} kg by 1 Mar` : "Lose 6 kg, keep the strength"}
+          {goal.target != null ? `Goal ${goal.target.toFixed(1)} kg by ${byDate(goal.targetDate)}` : "Lose 6 kg, keep the strength"}
         </div>
         <h1 className="font-display text-[32px] font-bold">Body</h1>
       </header>
@@ -48,6 +49,8 @@ export default function BodyPage() {
     </div>
   );
 }
+
+const byDate = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
 
 /* ---------------- Fasting ---------------- */
 
@@ -106,10 +109,10 @@ function FastCard({ fasts, defaultGoal, trainingToday }: { fasts: Fast[]; defaul
         <div className="relative h-56 w-56">
           <Ring pct={pct} color={reached ? GREEN : YELLOW} />
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-center">
-            <div className="font-display text-[40px] font-bold tabular-nums leading-none">{hms}</div>
+            <div className="font-display text-[34px] font-bold tabular-nums leading-none">{hms}</div>
             <div className="text-sm text-muted">{fastStage(h)}</div>
             <div className="text-xs text-muted">
-              {reached ? "Goal reached" : `Goal at ${endsAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}
+              {reached ? "Goal reached" : `Goal at ${endsAt.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`}
             </div>
           </div>
         </div>
@@ -125,7 +128,7 @@ function FastCard({ fasts, defaultGoal, trainingToday }: { fasts: Fast[]; defaul
         >
           {reached ? "End fast" : `End early (${fmtDuration(h)})`}
         </button>
-        <label className="flex w-full flex-col gap-1 text-xs text-muted">
+        <label className="flex w-full min-w-0 flex-col gap-1 text-xs text-muted">
           Started at
           <input
             type="datetime-local"
@@ -163,7 +166,7 @@ function FastCard({ fasts, defaultGoal, trainingToday }: { fasts: Fast[]; defaul
       )}
       <div className="flex items-baseline justify-between">
         <h2 className="font-display text-xl font-semibold">Start a fast</h2>
-        <span className="text-xs text-muted">{lastEnded ? `ate ${ago(lastEnded.ended_at!, now)}` : ""}</span>
+        <span className="text-xs text-muted">{lastEnded ? `last one ended ${ago(lastEnded.ended_at!, now)}` : ""}</span>
       </div>
       <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Fast length">
         {[14, 16, 18].map((g) => (
@@ -182,7 +185,7 @@ function FastCard({ fasts, defaultGoal, trainingToday }: { fasts: Fast[]; defaul
         ))}
       </div>
       {earlier && (
-        <label className="flex flex-col gap-1 text-xs text-muted">
+        <label className="flex min-w-0 flex-col gap-1 text-xs text-muted">
           Last bite was at
           <input
             type="datetime-local"
@@ -224,7 +227,9 @@ function ago(iso: string, now: number) {
 function FastHistory({ fasts }: { fasts: Fast[] }) {
   const { actions } = useData();
   const [open, setOpen] = useState<string | null>(null);
-  const ended = fasts.filter((f) => f.ended_at).slice(0, 10);
+  const [all, setAll] = useState(false);
+  const allEnded = fasts.filter((f) => f.ended_at);
+  const ended = allEnded.slice(0, all ? 30 : 5);
   if (!ended.length) return null;
   return (
     <section className="flex flex-col gap-1 rounded-3xl border border-line bg-card p-5">
@@ -241,16 +246,21 @@ function FastHistory({ fasts }: { fasts: Fast[] }) {
               aria-expanded={isOpen}
               className="flex min-h-11 w-full items-center gap-3 py-1 text-left text-sm"
             >
-              <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${hit ? "bg-green" : "bg-[#3a3a3a]"}`} />
+              <span
+                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${hit ? "bg-green text-ink" : "border border-[#3a3a3a]"}`}
+              >
+                {hit && <CheckIcon size={12} />}
+                <span className="sr-only">{hit ? "Goal reached" : "Short of goal"}</span>
+              </span>
               <span className="flex-1 text-muted">
-                {new Date(f.started_at).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })}
+                {new Date(f.started_at).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}
               </span>
               <span className="font-semibold tabular-nums">{fmtDuration(h)}</span>
               <span className="w-10 text-right text-xs text-muted">/ {f.goal_hours} h</span>
             </button>
             {isOpen && (
               <div className="grid grid-cols-2 gap-2 pb-3">
-                <label className="flex flex-col gap-1 text-xs text-muted">
+                <label className="flex min-w-0 flex-col gap-1 text-xs text-muted">
                   Start
                   <input
                     type="datetime-local"
@@ -259,7 +269,7 @@ function FastHistory({ fasts }: { fasts: Fast[] }) {
                     className={inputCls}
                   />
                 </label>
-                <label className="flex flex-col gap-1 text-xs text-muted">
+                <label className="flex min-w-0 flex-col gap-1 text-xs text-muted">
                   End
                   <input
                     type="datetime-local"
@@ -282,6 +292,11 @@ function FastHistory({ fasts }: { fasts: Fast[] }) {
           </div>
         );
       })}
+      {allEnded.length > 5 && (
+        <button type="button" onClick={() => setAll((a) => !a)} className="min-h-11 text-sm text-muted">
+          {all ? "Show fewer" : `Show all ${Math.min(allEnded.length, 30)}`}
+        </button>
+      )}
     </section>
   );
 }
@@ -305,7 +320,7 @@ function WeightCard({ goal }: { goal: Goal }) {
   const statusText: Record<Goal["status"], string> = {
     "no-data": "Weigh in each morning. The trend appears after about 10 days.",
     "on-track": "On track",
-    behind: "Behind the pace for 1 March",
+    behind: `Behind the pace for ${byDate(goal.targetDate)}`,
     "too-fast": "Dropping fast: eat a bit more so strength keeps climbing",
     reached: "Target reached",
   };
@@ -344,7 +359,7 @@ function WeightCard({ goal }: { goal: Goal }) {
       <WeightChart goal={goal} />
       {goal.needPerWeek != null && goal.status !== "reached" && (
         <p className="text-xs text-muted">
-          Needs {goal.needPerWeek.toFixed(2)} kg/week to reach {goal.target?.toFixed(1)} kg by 1 March. Up to about{" "}
+          Needs {goal.needPerWeek.toFixed(2)} kg/week to reach {goal.target?.toFixed(1)} kg by {byDate(goal.targetDate)}. Up to about{" "}
           {((goal.current ?? 80) * 0.01).toFixed(1)} kg/week still lets strength climb.
         </p>
       )}
@@ -391,6 +406,10 @@ function WeightChart({ goal }: { goal: Goal }) {
         />
         <circle cx={x(last.day)} cy={y(last.avg)} r={4} fill={YELLOW} stroke="#111111" strokeWidth={2} />
       </svg>
+      <div className="flex justify-between text-[11px] tabular-nums text-muted">
+        <span>{new Date(`${pts[0].day}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</span>
+        <span>{new Date(`${last.day}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</span>
+      </div>
       <figcaption className="flex items-center gap-3 text-[11px] text-muted">
         <span className="flex items-center gap-1">
           <span className="h-0.5 w-3 rounded bg-yellow" /> 7-day average
@@ -410,13 +429,17 @@ function ProteinCard({ goal }: { goal: Goal }) {
   const today = localDay();
   const hit = bodyDays.find((d) => d.day === today)?.protein_hit ?? null;
   return (
-    <section className="flex items-center gap-3 rounded-3xl border border-line bg-card p-4">
-      <div className="flex-1">
-        <div className="text-sm font-semibold">Protein today</div>
+    <section className="flex flex-col gap-3 rounded-3xl border border-line bg-card p-5">
+      <div>
+        <div className="flex items-baseline justify-between">
+          <h2 className="font-display text-xl font-semibold">Protein today</h2>
+          {goal.proteinG && <span className="text-sm font-semibold tabular-nums">~{goal.proteinG} g</span>}
+        </div>
         <div className="text-xs text-muted">
-          {goal.proteinG ? `About ${goal.proteinG} g. Keeps the muscle while the fat goes` : "Target appears after your first weigh-in"}
+          {goal.proteinG ? "Keeps the muscle while the fat goes." : "The target appears after your first weigh-in."}
         </div>
       </div>
+      <div className="grid grid-cols-2 gap-2">
       {[
         { v: true, label: "Hit" },
         { v: false, label: "Missed" },
@@ -433,6 +456,7 @@ function ProteinCard({ goal }: { goal: Goal }) {
           {label}
         </button>
       ))}
+      </div>
     </section>
   );
 }
@@ -462,11 +486,17 @@ function WeeksCard() {
           {shown.map((r, i) => (
             <tr key={r.week} className="border-t border-line tabular-nums">
               <td className="py-2 text-muted">
-                {i === 0 ? "This wk" : new Date(`${r.week}T12:00:00`).toLocaleDateString([], { day: "numeric", month: "short" })}
+                {i === 0 ? "This wk" : new Date(`${r.week}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
               </td>
               <td className="py-2 text-right">
-                {r.fastsHit}
-                <span className="text-muted">/{r.fasts}</span>
+                {r.fasts ? (
+                  <>
+                    {r.fastsHit}
+                    <span className="text-muted">/{r.fasts}</span>
+                  </>
+                ) : (
+                  <span className="text-muted">—</span>
+                )}
               </td>
               <td className="py-2 text-right">{r.avgKg != null ? r.avgKg.toFixed(1) : "—"}</td>
               <td className={`py-2 text-right ${r.deltaKg != null && r.deltaKg < 0 ? "text-green" : "text-muted"}`}>
@@ -490,7 +520,7 @@ function SettingsCard({ settings, goal }: { settings: BodySettings | null; goal:
   const [open, setOpen] = useState(false);
   if (!settings) return null;
   const field = (key: keyof BodySettings, label: string, value: string | number | null, mode: "decimal" | "date") => (
-    <label className="flex flex-col gap-1 text-xs text-muted">
+    <label className="flex min-w-0 flex-col gap-1 text-xs text-muted">
       {label}
       <input
         type={mode === "date" ? "date" : "text"}

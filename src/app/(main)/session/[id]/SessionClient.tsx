@@ -130,6 +130,12 @@ export function SessionClient({ workout, phase }: { workout: WorkoutFull; phase:
             </div>
           )}
         </div>
+        <div className="h-1.5 overflow-hidden rounded bg-line">
+          <div className="h-1.5 bg-green transition-all" style={{ width: `${total ? (doneCount / total) * 100 : 0}%` }} />
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-3 px-5 pb-1 pt-1">
         <div className="flex flex-col gap-0.5">
           <div className="text-[13px] text-muted">
             {titleMain.trim()}
@@ -159,9 +165,6 @@ export function SessionClient({ workout, phase }: { workout: WorkoutFull; phase:
           })}
           {!workout.gym && !readOnly && <span className="text-xs text-muted">Which gym?</span>}
         </div>
-        <div className="h-1.5 overflow-hidden rounded bg-line">
-          <div className="h-1.5 bg-green transition-all" style={{ width: `${total ? (doneCount / total) * 100 : 0}%` }} />
-        </div>
         {workout.rules && !readOnly && (
           <div className="flex items-start gap-2.5 rounded-2xl bg-pink px-3 py-2.5 text-[13px] font-medium text-ink">
             <AlertIcon size={18} className="mt-px shrink-0" />
@@ -183,6 +186,7 @@ export function SessionClient({ workout, phase }: { workout: WorkoutFull; phase:
                 reflection={workout.reflection}
                 workoutId={workout.id}
                 gym={workout.gym ?? null}
+                showHint={!readOnly && !workout.items.some((x) => x.set_logs.length)}
                 onToggle={() => setDone(it, !it.completed_at)}
                 onAutoDone={() => !it.completed_at && setDone(it, true)}
                 onOpen={() => setOpen((o) => (o === it.id ? null : it.id))}
@@ -256,6 +260,7 @@ function ExerciseCard({
   reflection,
   workoutId,
   gym,
+  showHint,
   onToggle,
   onAutoDone,
   onOpen,
@@ -263,6 +268,7 @@ function ExerciseCard({
 }: {
   it: WorkoutExercise;
   gym: string | null;
+  showHint: boolean;
   open: boolean;
   readOnly: boolean;
   reflection: Reflection | null;
@@ -310,7 +316,7 @@ function ExerciseCard({
   }, [open]);
 
   return (
-    <div ref={cardRef} className="flex scroll-mt-60 scroll-mb-36 flex-col rounded-2xl border border-line bg-card">
+    <div ref={cardRef} className="flex scroll-mt-32 scroll-mb-36 flex-col rounded-2xl border border-line bg-card">
       <div className="flex items-center gap-3 px-3 py-2.5">
         <button
           type="button"
@@ -367,6 +373,9 @@ function ExerciseCard({
             />
           )}
 
+          {showHint && (
+            <p className="text-[12px] text-muted">Tap a set number to log the grey values. Type over anything that changed.</p>
+          )}
           <div
             className={`grid gap-2 text-[11px] uppercase tracking-wide text-muted ${
               timeBased ? "grid-cols-[44px_1fr_1fr]" : "grid-cols-[44px_1fr_1fr_1fr]"
@@ -385,9 +394,6 @@ function ExerciseCard({
             )}
             <div>Pain</div>
           </div>
-          {!readOnly && (
-            <p className="text-[12px] text-muted">Tap the set number to log the grey values. Type over any that changed.</p>
-          )}
           {Array.from({ length: setCount }, (_, i) => i + 1).map((n) => (
             <SetRow
               key={`${n}-${logs[n]?.duration_s ?? ""}`}

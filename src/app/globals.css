@@ -211,3 +211,20 @@ nav a {
     opacity: 1;
   }
 }
+
+/* iOS Safari gives date/time inputs an intrinsic width that ignores w-full and spills out of the card */
+input[type="date"],
+input[type="time"],
+input[type="datetime-local"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  line-height: 2.75rem;
+}
+input::-webkit-date-and-time-value {
+  text-align: left;
+  margin: 0;
+}

@@ -117,19 +117,21 @@ function Row({ s }: { s: ProgressSeries }) {
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="flex w-full items-center gap-3 px-4 py-3 text-left"
+        className="flex w-full flex-col gap-1 px-4 py-3 text-left"
       >
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-[15px] font-medium">
-            {s.name}
-          </span>
+        <span className="flex w-full items-start gap-2">
+          <span className="flex-1 text-[15px] font-medium leading-snug">{s.name}</span>
+          <ChevronIcon size={18} className={`mt-0.5 shrink-0 text-muted transition-transform ${open ? "rotate-90" : ""}`} />
+        </span>
+        <span className="flex w-full items-end gap-3">
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           {groups ? (
             <span className="flex flex-col gap-0.5">
               {groups.map((g) => (
                 <span key={g.gym} className="flex items-center gap-1.5 text-sm">
                   <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: GYM_COLOR[g.gym] ?? GYM_COLOR.Other }} />
                   <span className="text-muted">{g.gym}</span>
-                  <span className="font-semibold">{g.points[g.points.length - 1].label}</span>
+                  <span className="whitespace-nowrap font-semibold">{g.points[g.points.length - 1].label}</span>
                 </span>
               ))}
             </span>
@@ -137,9 +139,9 @@ function Row({ s }: { s: ProgressSeries }) {
             <span className="font-display text-lg font-semibold">{last.label}</span>
           )}
           <span className={`text-xs ${up ? "text-green" : "text-muted"}`}>{delta}</span>
-        </div>
+        </span>
         <Sparkline s={s} />
-        <ChevronIcon size={18} className={`shrink-0 text-muted transition-transform ${open ? "rotate-90" : ""}`} />
+        </span>
       </button>
       <div className="expander" data-open={open} aria-hidden={!open} inert={!open}>
         <div>
