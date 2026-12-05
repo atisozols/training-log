@@ -9,6 +9,7 @@ import type {
   Fast,
   Phase,
   Program,
+  ProteinEntry,
   Reflection,
   SetLog,
   Workout,
@@ -27,6 +28,7 @@ type Store = {
   fasts: Fast[];
   bodyDays: BodyDay[];
   bodySettings: BodySettings | null;
+  protein: ProteinEntry[];
 };
 
 const EMPTY: Store = {
@@ -39,6 +41,7 @@ const EMPTY: Store = {
   fasts: [],
   bodyDays: [],
   bodySettings: null,
+  protein: [],
 };
 const CACHE_KEY = "training-log:store:v1";
 
@@ -77,6 +80,8 @@ type Ctx = Store & {
     deleteFast: (id: string) => void;
     saveWeight: (day: string, kg: number | null) => void;
     setProtein: (day: string, hit: boolean | null) => void;
+    addProtein: (day: string, grams: number) => void;
+    deleteProtein: (id: string) => void;
     saveBodySettings: (patch: Partial<BodySettings>) => void;
     signOut: () => Promise<void>;
   };
@@ -141,7 +146,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     if (loading.current) return;
     loading.current = true;
     try {
-      const [{ data: sess }, owner, programs, phases, workouts, exercises, fasts, bodyDays, bodySettings] = await Promise.all([
+      const [{ data: sess }, owner, programs, phases, workouts, exercises, fasts, bodyDays, bodySettings, protein] = await Promise.all([
         supabase.auth.getSession(),
         supabase.rpc("is_owner"),
         supabase.from("programs").select("*").order("start_date"),
@@ -154,6 +159,11 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         supabase.from("fasts").select("*").order("started_at", { ascending: false }).limit(400),
         supabase.from("body_days").select("day, weight_kg, protein_hit").order("day"),
         supabase.from("body_settings").select("*").eq("id", 1).maybeSingle(),
+        supabase
+          .from("protein_entries")
+          .select("*")
+          .gte("day", new Date(Date.now() - 120 * 86_400_000).toLocaleDateString("sv-SE"))
+          .order("logged_at"),
       ]);
       if (workouts.error) throw workouts.error;
       setStore({
@@ -168,6 +178,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
           ...d,
           weight_kg: d.weight_kg == null ? null : Number(d.weight_kg),
         })),
+        protein: ((protein.data ?? []) as ProteinEntry[]).map((p) => ({ ...p, grams: Number(p.grams) })),
         bodySettings: bodySettings.data
           ? (Object.fromEntries(
               Object.entries(bodySettings.data).map(([k, v]) => [k, k.endsWith("_date") || v == null ? v : Number(v)]),
@@ -376,6 +387,15 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
           .from("body_days")
           .upsert({ ...row, updated_at: new Date().toISOString() }, { onConflict: "day" })
           .then(logErr);
+      },
+      addProtein(day, grams) {
+        const row: ProteinEntry = { id: crypto.randomUUID(), day, grams, logged_at: new Date().toISOString() };
+        setStore((s) => ({ ...s, protein: [...s.protein, row] }));
+        supabase.from("protein_entries").insert(row).then(logErr);
+      },
+      deleteProtein(id) {
+        setStore((s) => ({ ...s, protein: s.protein.filter((p) => p.id !== id) }));
+        supabase.from("protein_entries").delete().eq("id", id).then(logErr);
       },
       saveBodySettings(patch) {
         setStore((s) => ({ ...s, bodySettings: s.bodySettings && { ...s.bodySettings, ...patch } }));

@@ -425,38 +425,102 @@ function WeightChart({ goal }: { goal: Goal }) {
 /* ---------------- Protein ---------------- */
 
 function ProteinCard({ goal }: { goal: Goal }) {
-  const { bodyDays, actions } = useData();
+  const { protein, actions } = useData();
   const today = localDay();
-  const hit = bodyDays.find((d) => d.day === today)?.protein_hit ?? null;
+  const entries = protein.filter((p) => p.day === today);
+  const total = entries.reduce((a, p) => a + p.grams, 0);
+  const target = goal.proteinG;
+  const reached = target != null && total >= target;
+  const [custom, setCustom] = useState("");
+  const addCustom = () => {
+    const g = Number(custom.replace(",", "."));
+    if (Number.isFinite(g) && g > 0 && g <= 300) actions.addProtein(today, Math.round(g));
+    setCustom("");
+  };
   return (
     <section className="flex flex-col gap-3 rounded-3xl border border-line bg-card p-5">
-      <div>
-        <div className="flex items-baseline justify-between">
-          <h2 className="font-display text-xl font-semibold">Protein today</h2>
-          {goal.proteinG && <span className="text-sm font-semibold tabular-nums">~{goal.proteinG} g</span>}
-        </div>
-        <div className="text-xs text-muted">
-          {goal.proteinG ? "Keeps the muscle while the fat goes." : "The target appears after your first weigh-in."}
-        </div>
+      <div className="flex items-baseline justify-between">
+        <h2 className="font-display text-xl font-semibold">Protein today</h2>
+        <span className={`text-sm tabular-nums ${reached ? "font-semibold text-green" : "text-muted"}`}>
+          <span className={reached ? "" : "font-semibold text-white"}>{Math.round(total)}</span>
+          {target ? ` / ${target} g` : " g"}
+        </span>
       </div>
-      <div className="grid grid-cols-2 gap-2">
-      {[
-        { v: true, label: "Hit" },
-        { v: false, label: "Missed" },
-      ].map(({ v, label }) => (
+      <div
+        className="h-2.5 overflow-hidden rounded-full bg-line"
+        role="progressbar"
+        aria-label="Protein today"
+        aria-valuemin={0}
+        aria-valuemax={target ?? 100}
+        aria-valuenow={Math.round(total)}
+      >
+        <div
+          className={`h-full rounded-full ${reached ? "bg-green" : "bg-yellow"}`}
+          style={{ width: `${target ? Math.min(100, (total / target) * 100) : 0}%`, transition: "width 400ms var(--ease-out)" }}
+        />
+      </div>
+      <div className="text-xs text-muted">
+        {!target
+          ? "The target appears after your first weigh-in."
+          : reached
+            ? "Goal reached. Keeps the muscle while the fat goes."
+            : `${Math.round(target - total)} g to go. Keeps the muscle while the fat goes.`}
+      </div>
+      <div className="grid grid-cols-4 gap-2">
+        {[10, 20, 30, 40].map((g) => (
+          <button
+            key={g}
+            type="button"
+            onClick={() => actions.addProtein(today, g)}
+            className="press min-h-11 rounded-full border border-line text-sm font-semibold"
+            aria-label={`Add ${g} grams of protein`}
+          >
+            +{g}
+          </button>
+        ))}
+      </div>
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          addCustom();
+        }}
+      >
+        <input
+          inputMode="numeric"
+          value={custom}
+          onChange={(e) => setCustom(e.target.value)}
+          placeholder="Other amount, g"
+          aria-label="Protein in grams"
+          enterKeyHint="done"
+          className={`${inputCls} flex-1`}
+        />
         <button
-          key={label}
-          type="button"
-          aria-pressed={hit === v}
-          onClick={() => actions.setProtein(today, hit === v ? null : v)}
-          className={`press min-h-11 rounded-full px-4 text-sm font-semibold ${
-            hit === v ? (v ? "bg-green text-ink" : "bg-white text-ink") : "border border-line text-white"
-          }`}
+          type="submit"
+          disabled={!custom.trim()}
+          className="press min-h-11 rounded-full bg-white px-5 text-sm font-semibold text-ink disabled:opacity-40"
         >
-          {label}
+          Add
         </button>
-      ))}
-      </div>
+      </form>
+      {entries.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {entries.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => actions.deleteProtein(p.id)}
+              aria-label={`Remove ${p.grams} g added at ${new Date(p.logged_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`}
+              className="press flex min-h-9 items-center gap-1.5 rounded-full bg-card2 pl-3 pr-2.5 text-[13px] tabular-nums"
+            >
+              {p.grams} g
+              <span className="text-muted" aria-hidden="true">
+                ×
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
@@ -464,8 +528,12 @@ function ProteinCard({ goal }: { goal: Goal }) {
 /* ---------------- Fasting × weight × training ---------------- */
 
 function WeeksCard() {
-  const { fasts, bodyDays, workouts } = useData();
-  const rows = useMemo(() => weeklyRows(fasts, bodyDays, workouts, 8), [fasts, bodyDays, workouts]);
+  const { fasts, bodyDays, workouts, protein, bodySettings } = useData();
+  const proteinTarget = useMemo(() => goalStatus(bodyDays, bodySettings).proteinG, [bodyDays, bodySettings]);
+  const rows = useMemo(
+    () => weeklyRows(fasts, bodyDays, workouts, 8, protein, proteinTarget),
+    [fasts, bodyDays, workouts, protein, proteinTarget],
+  );
   const shown = rows.filter((r, i) => i === 0 || r.fasts || r.avgKg != null || r.sessions).slice(0, 6);
   return (
     <section className="flex flex-col gap-2 rounded-3xl border border-line bg-card p-5">
@@ -508,7 +576,7 @@ function WeeksCard() {
           ))}
         </tbody>
       </table>
-      <p className="text-[11px] text-muted">Fasts = on target / finished. Gym = sessions. Prot. = days protein hit.</p>
+      <p className="text-[11px] text-muted">Fasts = on target / finished. Gym = sessions. Prot. = days the protein goal was reached.</p>
     </section>
   );
 }

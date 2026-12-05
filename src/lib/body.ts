@@ -1,4 +1,4 @@
-import type { BodyDay, BodySettings, Fast } from "./types";
+import type { BodyDay, BodySettings, Fast, ProteinEntry } from "./types";
 import type { WorkoutFull } from "@/components/DataProvider";
 
 /** YYYY-MM-DD in the phone's own time zone. */
@@ -94,7 +94,26 @@ export type WeekRow = {
   proteinDays: number;
 };
 
-export function weeklyRows(fasts: Fast[], days: BodyDay[], workouts: WorkoutFull[], count = 8): WeekRow[] {
+/** Grams per day. */
+export function proteinByDay(entries: ProteinEntry[]) {
+  const m = new Map<string, number>();
+  for (const e of entries) m.set(e.day, (m.get(e.day) ?? 0) + e.grams);
+  return m;
+}
+
+export function weeklyRows(
+  fasts: Fast[],
+  days: BodyDay[],
+  workouts: WorkoutFull[],
+  count = 8,
+  protein: ProteinEntry[] = [],
+  proteinTarget: number | null = null,
+): WeekRow[] {
+  const grams = proteinByDay(protein);
+  const hitDays = new Set<string>([
+    ...days.filter((d) => d.protein_hit).map((d) => d.day),
+    ...(proteinTarget ? [...grams].filter(([, g]) => g >= proteinTarget).map(([d]) => d) : []),
+  ]);
   const thisWeek = weekOf(Date.now());
   const weeks = Array.from({ length: count }, (_, i) => weekOf(dayMs(thisWeek) - i * 7 * DAY));
   const rows = weeks.map((week) => {
@@ -111,7 +130,7 @@ export function weeklyRows(fasts: Fast[], days: BodyDay[], workouts: WorkoutFull
       deltaKg: null as number | null,
       sessions: w.length,
       avgPain: pains.length ? pains.reduce((a, b) => a + b, 0) / pains.length : null,
-      proteinDays: days.filter((d) => d.protein_hit && weekOf(dayMs(d.day)) === week).length,
+      proteinDays: [...hitDays].filter((d) => weekOf(dayMs(d)) === week).length,
     };
   });
   rows.forEach((r, i) => {

@@ -109,3 +109,4 @@ export type BodySettings = {
   fast_goal_hours: number;
   protein_g_per_kg: number;
 };
+export type ProteinEntry = { id: string; day: string; grams: number; logged_at: string };
