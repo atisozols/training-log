@@ -6,7 +6,7 @@ import { Loading, useData } from "@/components/DataProvider";
 import { computeBadges, computeXp, painTone, weekStreak } from "@/lib/game";
 import { CheckIcon, ChevronIcon, FlameIcon, HeartIcon, LockIcon } from "@/components/Icons";
 
-const PHASE_COLOR: Record<number, string> = { 1: "bg-green", 2: "bg-blue", 3: "bg-pink" };
+const PHASE_COLOR: Record<number, string> = { 1: "bg-green", 2: "bg-blue", 3: "bg-yellow", 4: "bg-pink" };
 const WEEK = 7 * 86400000;
 
 export default function HistoryPage() {
